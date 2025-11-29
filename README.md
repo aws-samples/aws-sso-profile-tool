@@ -36,16 +36,28 @@ the following methods:
 
 ### Quick Run (Download & Execute)
 
-Run the script directly without downloading:
+**Bash (Linux/macOS):**
 
 ```bash
 bash <(curl -sL https://raw.githubusercontent.com/qm-labs/aws-sso-profile-tool/main/awsssoprofiletool.sh) <region> <start_url>
 ```
 
-For non-interactive mode (overwrites config, no prompts):
+Non-interactive mode:
 
 ```bash
 bash <(curl -sL https://raw.githubusercontent.com/qm-labs/aws-sso-profile-tool/main/awsssoprofiletool.sh) -y <region> <start_url>
+```
+
+**PowerShell (Windows):**
+
+```powershell
+iex "& { $(irm https://raw.githubusercontent.com/qm-labs/aws-sso-profile-tool/main/awsssoprofiletool.ps1) } -Region <region> -StartUrl '<start_url>'"
+```
+
+Non-interactive mode:
+
+```powershell
+iex "& { $(irm https://raw.githubusercontent.com/qm-labs/aws-sso-profile-tool/main/awsssoprofiletool.ps1) } -Region <region> -StartUrl '<start_url>' -NoPrompt"
 ```
 
 ### Running
