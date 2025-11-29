@@ -34,20 +34,35 @@ the following methods:
 2. (Optional) Mark the awsssoprofiletool.sh script as executable using
 `chmod +x awsssoprofiletool.sh`
 
+### Quick Run (Download & Execute)
+
+Run the script directly without downloading:
+
+```bash
+curl -sL https://raw.githubusercontent.com/quantum-machines-org/aws-sso-profile-tool/main/awsssoprofiletool.sh | bash -s -- <region> <start_url>
+```
+
+For non-interactive mode (overwrites config, no prompts):
+
+```bash
+curl -sL https://raw.githubusercontent.com/quantum-machines-org/aws-sso-profile-tool/main/awsssoprofiletool.sh | bash -s -- -y <region> <start_url>
+```
+
 ### Running
 
 To run the script, do one of the following:
 
 * If the script is executable, run it with `./awsssoprofiletool.sh
-<region> <start_url> [<profile_file>]`
+[-y] <region> <start_url> [<profile_file>]`
 * If the script is not executable, run it with  `bash awsssoprofiletool.sh
-<region> <start_url> [<profile_file>]`
+[-y] <region> <start_url> [<profile_file>]`
 
 The arguments are as follows:
 
-* &lt;region&gt; - the region where AWS SSO is running
-* &lt;start_url&gt; - the start URL from the AWS SSO page
-* &lt;profile_file&gt; - where the profiles will be created; defaults to
+* `-y` - (optional) non-interactive mode; overwrites config and creates all profiles without prompts
+* `<region>` - the region where AWS SSO is running
+* `<start_url>` - the start URL from the AWS SSO page
+* `<profile_file>` - where the profiles will be created; defaults to
 ~/.aws/config
 
 ## Security
