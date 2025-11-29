@@ -123,7 +123,7 @@ echo "$regurl"
 echo
 echo "Press <ENTER> after you have signed in to continue..."
 
-read continue
+read continue < /dev/tty
 
 # Get the access token for use in the remaining API calls
 
