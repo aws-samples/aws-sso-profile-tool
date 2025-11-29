@@ -39,13 +39,13 @@ the following methods:
 Run the script directly without downloading:
 
 ```bash
-curl -sL https://raw.githubusercontent.com/quantum-machines-org/aws-sso-profile-tool/main/awsssoprofiletool.sh | bash -s -- <region> <start_url>
+curl -sL https://raw.githubusercontent.com/qm-labs/aws-sso-profile-tool/main/awsssoprofiletool.sh | bash -s -- <region> <start_url>
 ```
 
 For non-interactive mode (overwrites config, no prompts):
 
 ```bash
-curl -sL https://raw.githubusercontent.com/quantum-machines-org/aws-sso-profile-tool/main/awsssoprofiletool.sh | bash -s -- -y <region> <start_url>
+curl -sL https://raw.githubusercontent.com/qm-labs/aws-sso-profile-tool/main/awsssoprofiletool.sh | bash -s -- -y <region> <start_url>
 ```
 
 ### Running
