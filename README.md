@@ -22,6 +22,53 @@ command before you can use any AWS SSO profile. However, once you have logged
 in once, you will be able to use any of the created profiles until your
 authorization token expires.
 
+### Quick Start (One-Liner)
+
+Run the tool directly without downloading:
+
+**Bash (macOS/Linux):**
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/frank-bee/aws-sso-profile-tool/main/awsssoprofiletool.sh) <region> <start_url>
+```
+
+Example:
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/frank-bee/aws-sso-profile-tool/main/awsssoprofiletool.sh) \
+  us-east-1 "https://mycompany.awsapps.com/start"
+```
+
+With options (non-interactive + default profile + account mappings):
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/frank-bee/aws-sso-profile-tool/main/awsssoprofiletool.sh) \
+  -y \
+  --map "Production:Prod" \
+  --map "Development:Dev" \
+  --default "DevAdminAccess" \
+  us-east-1 "https://mycompany.awsapps.com/start"
+```
+
+**PowerShell (Windows):**
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/frank-bee/aws-sso-profile-tool/main/awsssoprofiletool.ps1))) -Region <region> -StartUrl <start_url>
+```
+
+Example:
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/frank-bee/aws-sso-profile-tool/main/awsssoprofiletool.ps1))) `
+  -Region us-east-1 `
+  -StartUrl "https://mycompany.awsapps.com/start"
+```
+
+With options (non-interactive + default profile + account mappings):
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/frank-bee/aws-sso-profile-tool/main/awsssoprofiletool.ps1))) `
+  -Region us-east-1 `
+  -StartUrl "https://mycompany.awsapps.com/start" `
+  -NoPrompt `
+  -Map "Production:Prod","Development:Dev" `
+  -Default "DevAdminAccess"
+```
+
 ### Installation
 
 To install the tool, follow these steps:
@@ -39,16 +86,38 @@ the following methods:
 To run the script, do one of the following:
 
 * If the script is executable, run it with `./awsssoprofiletool.sh
-<region> <start_url> [<profile_file>]`
+[-y] [--map "FROM:TO" ...] [--default <profile>] <region> <start_url> [<profile_file>]`
 * If the script is not executable, run it with  `bash awsssoprofiletool.sh
-<region> <start_url> [<profile_file>]`
+[-y] [--map "FROM:TO" ...] [--default <profile>] <region> <start_url> [<profile_file>]`
 
 The arguments are as follows:
 
-* &lt;region&gt; - the region where AWS SSO is running
-* &lt;start_url&gt; - the start URL from the AWS SSO page
-* &lt;profile_file&gt; - where the profiles will be created; defaults to
+* `-y` - (optional) non-interactive mode; overwrites config and creates all profiles without prompts
+* `--map "FROM:TO"` - (optional) map account name FROM to TO in profile names; can be specified multiple times
+* `--default <profile>` - (optional) create a `[default]` profile that mirrors the specified profile name
+* `<region>` - the region where AWS SSO is running
+* `<start_url>` - the start URL from the AWS SSO page
+* `<profile_file>` - where the profiles will be created; defaults to
 ~/.aws/config
+
+**Example with account name mappings:**
+```bash
+./awsssoprofiletool.sh -y \
+  --map "Production:Prod" \
+  --map "Development:Dev" \
+  us-east-1 https://example.awsapps.com/start
+```
+
+This would create profiles like `ProdAdminAccess` instead of `ProductionAdminAccess`.
+
+**Example with default profile:**
+```bash
+./awsssoprofiletool.sh -y \
+  --default "DevAdminAccess" \
+  us-east-1 https://example.awsapps.com/start
+```
+
+This creates all profiles plus a `[default]` section that mirrors `DevAdminAccess`, so AWS CLI commands work without specifying `--profile`.
 
 ## Security
 

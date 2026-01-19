@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Copyright 2020 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# Copyright 2025 Amazon.com, Inc. or its affiliates. and Frank Bernhardt. All Rights Reserved.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -20,28 +20,132 @@
 #
 # Syntax:
 #
-# ssoprofiletool <region> <start_url> [<profile_file>]
+# awsssoprofiletool.sh [-y] [--map "FROM:TO" ...] [--default <profile>] <region> <start_url> [<profile_file>]
 #
 # <region> is the region where AWS SSO is configured (e.g., us-east-1)
 # <start_url> is the AWS SSO start URL
 # <profile_file> is the file where the profiles will be written (default is
 #    ~/.aws/config)
+#
+# Options:
+# -y : Run in non-interactive mode. Overwrites the config file and creates all
+#      profiles without prompts.
+# --map "FROM:TO" : Map account name FROM to TO in profile names. Can be
+#      specified multiple times. Example: --map "Infrastructure:Infra"
+# --default <profile> : Create a [default] profile that mirrors the specified
+#      profile. Example: --default "DevAdministratorAccess"
 
 ACCOUNTPAGESIZE=10
 ROLEPAGESIZE=10
 PROFILEFILE="$HOME/.aws/config"
 
-if [ $# -lt 2 ];
-then
-    echo "Syntax: $0 <region> <start_url> [<profile_file>]"
-    exit 1 
+# Store account name mappings as newline-separated "FROM:TO" entries (bash 3 compatible)
+account_mappings=""
+
+noprompt=false
+default_profile=""
+
+# Variables to store default profile settings when found
+default_account_id=""
+default_role_name=""
+default_region=""
+default_output=""
+
+# Parse options
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -y)
+            noprompt=true
+            shift
+            ;;
+        --map)
+            if [ -z "$2" ] || [ "${2#-}" != "$2" ]; then
+                echo "Error: --map requires a value in FROM:TO format"
+                exit 1
+            fi
+            # Validate format contains exactly one colon with non-empty parts
+            from_name="${2%%:*}"
+            to_name="${2#*:}"
+            if [ -z "$from_name" ] || [ -z "$to_name" ] || [ "$from_name" = "$2" ]; then
+                echo "Error: --map value must be in FROM:TO format (e.g., 'Infrastructure:Infra')"
+                exit 1
+            fi
+            account_mappings="${account_mappings}${2}
+"
+            shift 2
+            ;;
+        --default)
+            if [ -z "$2" ] || [ "${2#-}" != "$2" ]; then
+                echo "Error: --default requires a profile name"
+                exit 1
+            fi
+            default_profile="$2"
+            shift 2
+            ;;
+        -*)
+            echo "Unknown option: $1"
+            echo "Syntax: $0 [-y] [--map \"FROM:TO\" ...] [--default <profile>] <region> <start_url> [<profile_file>]"
+            exit 1
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Function to apply account name mapping (bash 3 compatible)
+apply_mapping() {
+    local name="$1"
+    local mapped
+    # Search for mapping in the stored mappings
+    mapped=$(echo "$account_mappings" | grep "^${name}:" | head -1)
+    if [ -n "$mapped" ]; then
+        echo "${mapped#*:}"
+    else
+        echo "$name"
+    fi
+}
+
+if [ $# -lt 2 ]; then
+    echo "Syntax: $0 [-y] [--map \"FROM:TO\" ...] [--default <profile>] <region> <start_url> [<profile_file>]"
+    exit 1
 fi
 
-if [ $# -eq 3 ];
-then
+region=$1
+starturl=$2
+
+if [ $# -eq 3 ]; then
     profilefile=$3
 else
     profilefile=$PROFILEFILE
+fi
+
+# Ensure .aws directory exists
+profiledir=$(dirname "$profilefile")
+if [ ! -d "$profiledir" ]; then
+    mkdir -p "$profiledir"
+fi
+
+# Overwrite option
+if [ "$noprompt" = true ]; then
+    overwrite=true
+else
+    echo
+    printf "%s" "Would you like to overwrite the output file ($profilefile)? (Y/n): "
+    read overwrite_resp < /dev/tty
+    if [ -z "$overwrite_resp" ];
+    then
+        overwrite=true
+    elif [ "$overwrite_resp" == 'n' ] || [ "$overwrite_resp" == 'N' ];
+    then
+        overwrite=false
+    else
+        overwrite=true
+    fi
+fi
+
+if [ "$overwrite" = true ]; then
+    > "$profilefile"
 fi
 
 if [[ $(aws --version) == aws-cli/1* ]]
@@ -53,9 +157,9 @@ fi
 # Get secret and client ID to begin authentication session
 
 echo
-echo -n "Registering client... "
+printf "%s" "Registering client... "
 
-out=$(aws sso-oidc register-client --client-name 'profiletool' --client-type 'public' --region "$1" --output text)
+out=$(aws sso-oidc register-client --client-name 'profiletool' --client-type 'public' --region "$region" --output text)
 
 if [ $? -ne 0 ];
 then
@@ -65,14 +169,14 @@ else
     echo "Succeeded"
 fi
 
-secret=$(awk -F ' ' '{print $3}' <<< "$out")
-clientid=$(awk -F ' ' '{print $1}' <<< "$out")
+secret=$(awk '{print $3}' <<< "$out")
+clientid=$(awk '{print $1}' <<< "$out")
 
 # Start the authentication process
 
-echo -n "Starting device authorization... "
+printf "%s" "Starting device authorization... "
 
-out=$(aws sso-oidc start-device-authorization --client-id "$clientid" --client-secret "$secret" --start-url "$2" --region "$1" --output text)
+out=$(aws sso-oidc start-device-authorization --client-id "$clientid" --client-secret "$secret" --start-url "$starturl" --region "$region" --output text)
 
 if [ $? -ne 0 ];
 then
@@ -82,8 +186,8 @@ else
     echo "Succeeded"
 fi
 
-regurl=$(awk -F ' ' '{print $6}' <<< "$out")
-devicecode=$(awk -F ' ' '{print $1}' <<< "$out")
+regurl=$(awk '{print $6}' <<< "$out")
+devicecode=$(awk '{print $1}' <<< "$out")
 
 echo
 echo "Open the following URL in your browser and sign in, then click the Allow button:"
@@ -92,13 +196,13 @@ echo "$regurl"
 echo
 echo "Press <ENTER> after you have signed in to continue..."
 
-read continue
+read continue < /dev/tty
 
 # Get the access token for use in the remaining API calls
 
-echo -n "Getting access token... "
+printf "%s" "Getting access token... "
 
-out=$(aws sso-oidc create-token --client-id "$clientid" --client-secret "$secret" --grant-type 'urn:ietf:params:oauth:grant-type:device_code' --device-code "$devicecode" --region "$1" --output text)
+out=$(aws sso-oidc create-token --client-id "$clientid" --client-secret "$secret" --grant-type 'urn:ietf:params:oauth:grant-type:device_code' --device-code "$devicecode" --region "$region" --output text)
 
 if [ $? -ne 0 ];
 then
@@ -108,44 +212,49 @@ else
     echo "Succeeded"
 fi
 
-token=$(awk -F ' ' '{print $1}' <<< "$out")
+token=$(awk '{print $1}' <<< "$out")
 
 # Set defaults for profiles
 
-defregion="$1"
+defregion="$region"
 defoutput="json"
 
 # Batch or interactive
 
-echo
-echo "$0 can create all profiles with default values"
-echo "or it can prompt you regarding each profile before it gets created."
-echo
-echo -n  "Would you like to be prompted for each profile? (Y/n): "
-read resp < /dev/tty
-if [ -z "$resp" ];
-then
-    interactive=true
-elif [ "$resp" == 'n' ] || [ "$resp" == 'N' ];
-then
+if [ "$noprompt" = true ]; then
     interactive=false
     awsregion=$defregion
     output=$defoutput
 else
-    interactive=true
+    echo
+    echo "$0 can create all profiles with default values"
+    echo "or it can prompt you regarding each profile before it gets created."
+    echo
+    printf "%s" "Would you like to be prompted for each profile? (Y/n): "
+    read resp < /dev/tty
+    # Default to not prompted (N)
+    interactive=false
+    awsregion=$defregion
+    output=$defoutput
+    if [ "$resp" == 'Y' ] || [ "$resp" == 'y' ];
+    then
+        interactive=true
+    fi
 fi
 
 # Retrieve accounts first
 
 echo
-echo -n "Retrieving accounts... "
+printf "%s" "Retrieving accounts... "
 
-acctsfile="$(mktemp ./sso.accts.XXXXXX)"
+acctsfile="$(mktemp /tmp/sso.accts.XXXXXX)"
 
 # Set up trap to clean up temp file
 trap '{ rm -f "$acctsfile"; echo; exit 255; }' SIGINT SIGTERM
     
-aws sso list-accounts --access-token "$token" --page-size $ACCOUNTPAGESIZE --region "$1" --output text > "$acctsfile"
+aws sso list-accounts --access-token "$token" --page-size $ACCOUNTPAGESIZE --region "$region" --output text > "$acctsfile"
+# Sort by account name (3rd column)
+sort -t $'\t' -k 3 -o "$acctsfile" "$acctsfile"
 
 if [ $? -ne 0 ];
 then
@@ -158,22 +267,35 @@ fi
 declare -a created_profiles
 
 echo "" >> "$profilefile"
-echo "###" >> "$profilefile"
-echo "### The section below added by awsssoprofiletool.sh" >> "$profilefile"
-echo "###" >> "$profilefile"
+echo "#BEGIN_AWS_SSO_PROFILES" >> "$profilefile"
+
+echo "" >> "$profilefile"
+echo "[sso-session my-sso]" >> "$profilefile"
+echo "sso_start_url = $starturl" >> "$profilefile"
+echo "sso_region = $region" >> "$profilefile"
+echo "sso_registration_scopes = sso:account:access" >> "$profilefile"
+
 
 # Read in accounts
 
 while IFS=$'\t' read skip acctnum acctname acctowner;
 do
+    # Apply account name mappings (if --map was specified)
+    acctname=$(apply_mapping "$acctname")
+
     echo
     echo "Adding roles for account $acctnum ($acctname)..."
-    rolesfile="$(mktemp ./sso.roles.XXXXXX)"
+    
+    # Add comment to profile file
+    echo "" >> "$profilefile"
+    echo "# $acctname ($acctnum)" >> "$profilefile"
+    
+    rolesfile="$(mktemp /tmp/sso.roles.XXXXXX)"
 
     # Set up trap to clean up both temp files
     trap '{ rm -f "$rolesfile" "$acctsfile"; echo; exit 255; }' SIGINT SIGTERM
     
-    aws sso list-account-roles --account-id "$acctnum" --access-token "$token" --page-size $ROLEPAGESIZE --region "$1" --output text > "$rolesfile"
+    aws sso list-account-roles --account-id "$acctnum" --access-token "$token" --page-size $ROLEPAGESIZE --region "$region" --output text > "$rolesfile"
 
     if [ $? -ne 0 ];
     then
@@ -186,7 +308,7 @@ do
 	echo
 	if $interactive ;
 	then
-	    echo -n "Create a profile for $rolename role? (Y/n): "
+	    printf "%s" "Create a profile for $rolename role? (Y/n): "
 	    read create < /dev/tty
 	    if [ -z "$create" ];
 	    then
@@ -197,21 +319,22 @@ do
 	    fi
 	    
 	    echo
-	    echo -n "CLI default client Region [$defregion]: "
+	    printf "%s" "CLI default client Region [$defregion]: "
 	    read awsregion < /dev/tty
 	    if [ -z "$awsregion" ]; then awsregion=$defregion ; fi
 	    defregion=$awsregion
-	    echo -n "CLI default output format [$defoutput]: "
+	    printf "%s" "CLI default output format [$defoutput]: "
 	    read output < /dev/tty
 	    if [ -z "$output" ]; then output=$defoutput ; fi
 	    defoutput=$output
 	fi
 	
-	p="$rolename-$acctnum"
+    safe_acctname=$(echo "$acctname" | tr -cd '[:alnum:]-')
+	p="${safe_acctname}${rolename}"
 	while true ; do
 	    if $interactive ;
 	    then
-		echo -n "CLI profile name [$p]: "
+		printf "%s" "CLI profile name [$p]: "
 		read profilename < /dev/tty
 		if [ -z "$profilename" ]; then profilename=$p ; fi
 		if [ -f "$profilefile" ];
@@ -238,17 +361,24 @@ do
 		fi
 	    fi
 	done
-	echo -n "Creating $profilename... "
+	printf "%s" "Creating $profilename... "
 	echo "" >> "$profilefile"
 	echo "[profile $profilename]" >> "$profilefile"
-	echo "sso_start_url = $2" >> "$profilefile"
-	echo "sso_region = $1" >> "$profilefile"
+	echo "sso_session = my-sso" >> "$profilefile"
 	echo "sso_account_id = $acctnum" >> "$profilefile"
 	echo "sso_role_name = $rolename" >> "$profilefile"
 	echo "region = $awsregion" >> "$profilefile"
 	echo "output = $output" >> "$profilefile"
 	echo "Succeeded"
 	created_profiles+=("$profilename")
+
+	# Check if this profile should be the default
+	if [ -n "$default_profile" ] && [ "$profilename" = "$default_profile" ]; then
+	    default_account_id="$acctnum"
+	    default_role_name="$rolename"
+	    default_region="$awsregion"
+	    default_output="$output"
+	fi
     done < "$rolesfile"
     rm "$rolesfile"
 
@@ -258,10 +388,31 @@ do
 done < "$acctsfile"
 rm "$acctsfile"
 
+# Write default profile if specified and found
+if [ -n "$default_profile" ]; then
+    if [ -n "$default_account_id" ]; then
+        echo "" >> "$profilefile"
+        echo "# Default profile (mirrors $default_profile)" >> "$profilefile"
+        echo "[default]" >> "$profilefile"
+        echo "sso_session = my-sso" >> "$profilefile"
+        echo "sso_account_id = $default_account_id" >> "$profilefile"
+        echo "sso_role_name = $default_role_name" >> "$profilefile"
+        echo "region = $default_region" >> "$profilefile"
+        echo "output = $default_output" >> "$profilefile"
+        echo
+        echo "Created [default] profile mirroring $default_profile"
+    else
+        echo
+        echo "WARNING: --default profile '$default_profile' was not found among created profiles"
+    fi
+fi
+
 echo >> "$profilefile"
-echo "###" >> "$profilefile"
-echo "### The section above added by awsssoprofiletool.sh" >> "$profilefile"
-echo "###" >> "$profilefile"
+echo "" >> "$profilefile"
+echo "[profile old]" >> "$profilefile"
+echo "region = us-east-1" >> "$profilefile"
+
+echo "#END_AWS_SSO_PROFILES" >> "$profilefile"
 
 echo
 echo "Processing complete."
